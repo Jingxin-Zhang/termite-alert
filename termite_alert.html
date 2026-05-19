@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>广州水蚁预警</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: #fff;
+            padding: 20px;
+        }
+        .container {
+            max-width: 500px;
+            margin: 0 auto;
+        }
+        .header {
+            text-align: center;
+            padding: 30px 0 20px;
+        }
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .header p {
+            color: #8892b0;
+            font-size: 14px;
+        }
+        .card {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 16px;
+            backdrop-filter: blur(10px);
+        }
+        .risk-level {
+            text-align: center;
+            padding: 30px 20px;
+        }
+        .risk-icon {
+            font-size: 64px;
+            margin-bottom: 16px;
+        }
+        .risk-title {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        .risk-desc {
+            color: #8892b0;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .risk-low { color: #4ade80; }
+        .risk-medium { color: #fbbf24; }
+        .risk-high { color: #f87171; }
+
+        .weather-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 16px;
+        }
+        .weather-item {
+            background: rgba(255,255,255,0.03);
+            border-radius: 12px;
+            padding: 16px;
+            text-align: center;
+        }
+        .weather-item .label {
+            color: #8892b0;
+            font-size: 12px;
+            margin-bottom: 4px;
+        }
+        .weather-item .value {
+            font-size: 20px;
+            font-weight: bold;
+        }
+        .rain-log {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .rain-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        .rain-item:last-child { border-bottom: none; }
+        .rain-time { color: #8892b0; font-size: 13px; }
+        .rain-amount { font-weight: bold; }
+
+        .advice-box {
+            background: rgba(0,212,255,0.1);
+            border-left: 3px solid #00d4ff;
+            padding: 16px;
+            border-radius: 0 12px 12px 0;
+            margin-top: 16px;
+        }
+        .advice-box h3 {
+            font-size: 14px;
+            margin-bottom: 8px;
+            color: #00d4ff;
+        }
+        .advice-box ul {
+            list-style: none;
+            font-size: 13px;
+            color: #ccd6f6;
+            line-height: 2;
+        }
+        .advice-box li::before {
+            content: "• ";
+            color: #00d4ff;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #8892b0;
+        }
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(255,255,255,0.1);
+            border-top-color: #00d4ff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .refresh-btn {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+            border: none;
+            border-radius: 12px;
+            color: #fff;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 16px;
+            transition: opacity 0.3s;
+        }
+        .refresh-btn:hover { opacity: 0.9; }
+        .refresh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .update-time {
+            text-align: center;
+            color: #8892b0;
+            font-size: 12px;
+            margin-top: 16px;
+        }
+
+        .city-selector {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+        .city-selector select {
+            flex: 1;
+            padding: 10px 14px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 10px;
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+        }
+        .city-selector select option {
+            background: #1a1a2e;
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🐜 水蚁预警助手</h1>
+            <p>基于实况降雨数据 · 预测分飞风险</p>
+        </div>
+
+        <div class="card city-selector">
+            <select id="citySelect">
+                <option value="guangzhou" selected>📍 广州</option>
+                <option value="shenzhen">深圳</option>
+                <option value="dongguan">东莞</option>
+                <option value="foshan">佛山</option>
+                <option value="zhongshan">中山</option>
+                <option value="zhuhai">珠海</option>
+            </select>
+        </div>
+
+        <div id="loadingState" class="card loading">
+            <div class="spinner"></div>
+            <p>正在获取气象数据...</p>
+        </div>
+
+        <div id="contentState" style="display:none;">
+            <div class="card risk-level" id="riskCard">
+                <div class="risk-icon" id="riskIcon">🌿</div>
+                <div class="risk-title" id="riskTitle">分析中...</div>
+                <div class="risk-desc" id="riskDesc">正在计算水蚁分飞风险</div>
+            </div>
+
+            <div class="card">
+                <h3 style="font-size:14px;color:#8892b0;margin-bottom:12px;">📊 当前气象条件</h3>
+                <div class="weather-grid">
+                    <div class="weather-item">
+                        <div class="label">今日降雨</div>
+                        <div class="value" id="totalRain">--</div>
+                    </div>
+                    <div class="weather-item">
+                        <div class="label">当前温度</div>
+                        <div class="value" id="currentTemp">--</div>
+                    </div>
+                    <div class="weather-item">
+                        <div class="label">相对湿度</div>
+                        <div class="value" id="currentHumidity">--</div>
+                    </div>
+                    <div class="weather-item">
+                        <div class="label">风险评分</div>
+                        <div class="value" id="riskScore">--</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3 style="font-size:14px;color:#8892b0;margin-bottom:12px;">🌧️ 今日降雨记录</h3>
+                <div class="rain-log" id="rainLog">
+                    <div class="rain-item">
+                        <span class="rain-time">加载中...</span>
+                        <span class="rain-amount">--</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card advice-box" id="adviceBox">
+                <h3>💡 防护建议</h3>
+                <ul id="adviceList">
+                    <li>正在生成建议...</li>
+                </ul>
+            </div>
+
+            <button class="refresh-btn" id="refreshBtn" onclick="loadData()">🔄 刷新数据</button>
+
+            <div class="update-time" id="updateTime"></div>
+        </div>
+    </div>
+
+    <script>
+        // 城市坐标配置
+        const cities = {
+            guangzhou: { name: '广州', lat: 23.1291, lon: 113.2644 },
+            shenzhen: { name: '深圳', lat: 22.5431, lon: 114.0579 },
+            dongguan: { name: '东莞', lat: 23.0489, lon: 113.7447 },
+            foshan: { name: '佛山', lat: 23.0218, lon: 113.1219 },
+            zhongshan: { name: '中山', lat: 22.5176, lon: 113.3927 },
+            zhuhai: { name: '珠海', lat: 22.2710, lon: 113.5670 }
+        };
+
+        // 水蚁分飞判断逻辑
+        function calculateTermiteRisk(weatherData, hourlyData) {
+            const now = new Date();
+            const currentHour = now.getHours();
+
+            // 计算今日总降雨
+            let totalRain = 0;
+            let rainEvents = [];
+            let maxRainIntensity = 0;
+
+            hourlyData.forEach(h => {
+                if (h.rain > 0) {
+                    totalRain += h.rain;
+                    rainEvents.push({
+                        time: h.time,
+                        amount: h.rain
+                    });
+                    if (h.rain > maxRainIntensity) maxRainIntensity = h.rain;
+                }
+            });
+
+            // 获取当前气象
+            const currentTemp = weatherData.temperature_2m;
+            const currentHumidity = weatherData.relative_humidity_2m;
+
+            // 评分系统 (0-100)
+            let score = 0;
+            let factors = [];
+
+            // 1. 降雨因子 (最高40分)
+            if (totalRain >= 10) {
+                score += 40;
+                factors.push('今日大雨（+' + totalRain.toFixed(1) + 'mm）');
+            } else if (totalRain >= 5) {
+                score += 30;
+                factors.push('今日中雨（+' + totalRain.toFixed(1) + 'mm）');
+            } else if (totalRain > 0) {
+                score += 15;
+                factors.push('今日小雨（+' + totalRain.toFixed(1) + 'mm）');
+            }
+
+            // 2. 雨后闷热因子 (最高25分)
+            if (currentTemp >= 24 && currentTemp <= 30 && currentHumidity >= 75) {
+                score += 25;
+                factors.push('雨后闷热潮湿');
+            } else if (currentTemp >= 22 && currentTemp <= 32 && currentHumidity >= 70) {
+                score += 15;
+                factors.push('湿度较高');
+            }
+
+            // 3. 时段因子 (最高20分) - 傍晚到夜间是高发期
+            if (currentHour >= 18 && currentHour <= 22) {
+                score += 20;
+                factors.push('傍晚分飞高发时段');
+            } else if (currentHour >= 16 && currentHour <= 23) {
+                score += 10;
+                factors.push('临近分飞时段');
+            }
+
+            // 4. 雨强因子 (最高15分)
+            if (maxRainIntensity >= 5) {
+                score += 15;
+                factors.push('短时强降雨触发');
+            } else if (maxRainIntensity >= 2) {
+                score += 8;
+                factors.push('明显降雨');
+            }
+
+            // 季节修正 (广州4-8月高发)
+            const month = now.getMonth() + 1;
+            if (month >= 4 && month <= 8) {
+                score = Math.min(100, score * 1.2);
+                factors.push('分飞旺季');
+            } else if (month >= 3 && month <= 9) {
+                score = Math.min(100, score * 1.1);
+            } else {
+                score = score * 0.5;
+                factors.push('非分飞季节（低风险）');
+            }
+
+            return {
+                score: Math.round(score),
+                totalRain: totalRain,
+                currentTemp: currentTemp,
+                currentHumidity: currentHumidity,
+                rainEvents: rainEvents,
+                maxRainIntensity: maxRainIntensity,
+                factors: factors,
+                month: month
+            };
+        }
+
+        function getRiskLevel(score) {
+            if (score >= 70) return {
+                level: 'high',
+                icon: '🔴',
+                title: '高风险！水蚁可能大量分飞',
+                desc: '气象条件高度符合白蚁分飞特征，建议立即做好防护。',
+                className: 'risk-high'
+            };
+            if (score >= 40) return {
+                level: 'medium',
+                icon: '🟡',
+                title: '中风险，建议留意',
+                desc: '部分条件符合分飞特征，建议关好门窗，保持观察。',
+                className: 'risk-medium'
+            };
+            return {
+                level: 'low',
+                icon: '🟢',
+                title: '低风险，安心休息',
+                desc: '当前气象条件不利于水蚁分飞，风险较低。',
+                className: 'risk-low'
+            };
+        }
+
+        function getAdvice(risk) {
+            const advices = [];
+
+            if (risk.score >= 70) {
+                advices.push('⚠️ 立即关闭所有门窗，检查纱窗是否完好');
+                advices.push('💡 室内灯光调暗或拉上窗帘，减少趋光吸引');
+                advices.push('🪣 准备一盆水放在灯下（水蚁会落水）');
+                advices.push('🔍 检查家中木质结构是否有蚁路');
+            } else if (risk.score >= 40) {
+                advices.push('🪟 建议关闭阳台门和未装纱窗的窗户');
+                advices.push('💡 减少室内强光，特别是白炽灯');
+                advices.push('👀 留意傍晚至夜间是否有水蚁出现');
+            } else {
+                advices.push('✅ 当前条件安全，可正常通风');
+                advices.push('📝 建议记录今日天气，建立本地水蚁规律');
+            }
+
+            // 通用建议
+            if (risk.totalRain > 0) {
+                advices.push('🌧️ 今日已降雨' + risk.totalRain.toFixed(1) + 'mm，雨后闷热需警惕');
+            }
+            if (risk.currentHumidity >= 80) {
+                advices.push('💧 当前湿度' + risk.currentHumidity + '%，潮湿环境易诱蚁');
+            }
+
+            return advices;
+        }
+
+        async function loadData() {
+            const cityKey = document.getElementById('citySelect').value;
+            const city = cities[cityKey];
+
+            document.getElementById('loadingState').style.display = 'block';
+            document.getElementById('contentState').style.display = 'none';
+            document.getElementById('refreshBtn').disabled = true;
+
+            try {
+                // 获取今日逐小时数据（过去12小时 + 未来12小时）
+                const now = new Date();
+                const startDate = new Date(now.getTime() - 12 * 60 * 60 * 1000);
+                const endDate = new Date(now.getTime() + 12 * 60 * 60 * 1000);
+
+                const formatDate = (d) => d.toISOString().split('T')[0];
+
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&hourly=temperature_2m,relative_humidity_2m,rain,weather_code&start_date=${formatDate(startDate)}&end_date=${formatDate(endDate)}&timezone=Asia%2FShanghai`;
+
+                const response = await fetch(url);
+                const data = await response.json();
+
+                const hourly = data.hourly;
+                const currentHourIndex = hourly.time.findIndex(t => {
+                    const hourTime = new Date(t);
+                    return hourTime.getHours() === now.getHours() && 
+                           hourTime.getDate() === now.getDate();
+                });
+
+                // 提取过去12小时的降雨数据
+                const pastHours = [];
+                const startIdx = Math.max(0, currentHourIndex - 12);
+                for (let i = startIdx; i <= currentHourIndex && i >= 0; i++) {
+                    pastHours.push({
+                        time: hourly.time[i],
+                        rain: hourly.rain[i] || 0,
+                        temp: hourly.temperature_2m[i],
+                        humidity: hourly.relative_humidity_2m[i]
+                    });
+                }
+
+                // 当前气象数据
+                const currentWeather = {
+                    temperature_2m: hourly.temperature_2m[currentHourIndex] || pastHours[pastHours.length-1]?.temp || 25,
+                    relative_humidity_2m: hourly.relative_humidity_2m[currentHourIndex] || pastHours[pastHours.length-1]?.humidity || 70
+                };
+
+                // 计算风险
+                const risk = calculateTermiteRisk(currentWeather, pastHours);
+                const riskLevel = getRiskLevel(risk.score);
+
+                // 更新UI
+                document.getElementById('riskIcon').textContent = riskLevel.icon;
+                document.getElementById('riskTitle').textContent = riskLevel.title;
+                document.getElementById('riskTitle').className = 'risk-title ' + riskLevel.className;
+                document.getElementById('riskDesc').textContent = riskLevel.desc;
+
+                document.getElementById('totalRain').textContent = risk.totalRain.toFixed(1) + 'mm';
+                document.getElementById('currentTemp').textContent = risk.currentTemp + '°C';
+                document.getElementById('currentHumidity').textContent = risk.currentHumidity + '%';
+                document.getElementById('riskScore').textContent = risk.score + '/100';
+                document.getElementById('riskScore').style.color = 
+                    risk.score >= 70 ? '#f87171' : risk.score >= 40 ? '#fbbf24' : '#4ade80';
+
+                // 降雨记录
+                const rainLogEl = document.getElementById('rainLog');
+                if (risk.rainEvents.length === 0) {
+                    rainLogEl.innerHTML = '<div class="rain-item"><span class="rain-time">今日暂无降雨记录</span><span class="rain-amount">0mm</span></div>';
+                } else {
+                    rainLogEl.innerHTML = risk.rainEvents.map(e => {
+                        const time = new Date(e.time);
+                        const timeStr = `${time.getMonth()+1}月${time.getDate()}日 ${String(time.getHours()).padStart(2,'0')}:00`;
+                        return `<div class="rain-item"><span class="rain-time">${timeStr}</span><span class="rain-amount">${e.amount.toFixed(1)}mm</span></div>`;
+                    }).reverse().join('');
+                }
+
+                // 建议
+                const advices = getAdvice(risk);
+                document.getElementById('adviceList').innerHTML = advices.map(a => `<li>${a}</li>`).join('');
+
+                // 更新时间
+                document.getElementById('updateTime').textContent = 
+                    `数据更新于 ${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')} · 数据来源：Open-Meteo`;
+
+                // 切换显示
+                document.getElementById('loadingState').style.display = 'none';
+                document.getElementById('contentState').style.display = 'block';
+
+            } catch (error) {
+                console.error(error);
+                document.getElementById('loadingState').innerHTML = `
+                    <div style="text-align:center;padding:40px;color:#f87171;">
+                        <div style="font-size:48px;margin-bottom:16px;">⚠️</div>
+                        <p>数据获取失败，请检查网络后重试</p>
+                        <p style="font-size:12px;color:#8892b0;margin-top:8px;">${error.message}</p>
+                        <button onclick="loadData()" style="margin-top:16px;padding:10px 20px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:8px;color:#fff;cursor:pointer;">重试</button>
+                    </div>
+                `;
+            } finally {
+                document.getElementById('refreshBtn').disabled = false;
+            }
+        }
+
+        // 城市切换监听
+        document.getElementById('citySelect').addEventListener('change', loadData);
+
+        // 页面加载时自动获取
+        loadData();
+    </script>
+</body>
+</html>
